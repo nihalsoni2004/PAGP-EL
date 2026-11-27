@@ -1,0 +1,140 @@
+// nbf -- command line driver: run one engine, time it, validate energy, write CSV.
+//
+// Example:  nbf --engine E5 --n 20000 --steps 20 --threads 8 --reps 5 --csv results/x.csv
+#include <omp.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include "core/cli.hpp"
+#include "core/diagnostics.hpp"
+#include "core/ic.hpp"
+#include "core/timer.hpp"
+#include "engines/engine.hpp"
+#ifdef NBF_MPI
+#include <mpi.h>
+#endif
+#ifndef NBF_GIT_COMMIT
+#define NBF_GIT_COMMIT "unknown"
+#endif
+
+using namespace nbf;
+
+static double median(std::vector<double> v) {
+  std::sort(v.begin(), v.end());
+  size_t k = v.size();
+  return k % 2 ? v[k / 2] : 0.5 * (v[k / 2 - 1] + v[k / 2]);
+}
+
+int main(int argc, char** argv) {
+  int rank = 0, ranks = 1;
+#ifdef NBF_MPI
+  int provided;
+  MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &ranks);
+#endif
+  int rc = 0;
+  try {
+    Args a(argc, argv);
+    if (a.has("list")) {
+      if (rank == 0)
+        for (auto& e : listEngines())
+          std::printf("%-4s %-20s %s%s\n", e.id.c_str(), e.name.c_str(), e.description.c_str(), e.available ? "" : "  [not built]");
+    } else {
+      const std::string ename = a.str("engine", "E1"), ic = a.str("ic", "plummer");
+      const int n = a.num("n", 2000), steps = a.num("steps", 10), reps = a.num("reps", 5);
+      const uint64_t seed = uint64_t(a.num("seed", 1));
+      Params prm;
+      prm.dt = real(a.dbl("dt", 0.01)); prm.eps = real(a.dbl("eps", 0.05));
+      prm.theta = real(a.dbl("theta", 0.5));
+      prm.threads = a.num("threads", 1); prm.tile = a.num("tile", 1024); prm.iblock = a.num("iblock", 128);
+      prm.sched = a.str("sched", "static"); prm.chunk = a.num("chunk", 64); prm.comm = a.str("comm", "ring");
+
+      auto eng = makeEngine(ename);
+      if (!eng) throw std::runtime_error("engine '" + ename + "' unknown or not built (try --list)");
+      Particles p0 = makeIC(ic, n, seed, prm.eps);
+      Diag d0 = diagnostics(p0, prm.eps);
+
+      // Optional trajectory dump for scripts/render_video.py
+      if (a.has("dump")) {
+        std::ofstream f(a.str("dump", "frames.bin"), std::ios::binary);
+        const int every = a.num("dump-every", 5);
+        eng->init(p0, prm);
+        int32_t nn = n;
+        if (rank == 0) f.write((const char*)&nn, 4);
+        Particles s;
+        for (int t = 0; t <= steps; ++t) {
+          if (t % every == 0) {
+            eng->getState(s);
+            if (rank == 0) {
+              std::vector<float> buf(3 * size_t(n));
+              for (int i = 0; i < n; ++i) { buf[3 * i] = float(s.x[i]); buf[3 * i + 1] = float(s.y[i]); buf[3 * i + 2] = float(s.z[i]); }
+              f.write((const char*)buf.data(), buf.size() * 4);
+            }
+          }
+          if (t < steps) eng->step();
+        }
+        if (rank == 0) std::printf("wrote %d steps\n", steps);
+      } else {
+        // 1 warm-up run (discarded) + `reps` timed runs, each from a fresh start
+        std::vector<double> secs, comms;
+        double flops = 0;
+        for (int r = -1; r < reps; ++r) {
+          eng->init(p0, prm);
+#ifdef NBF_MPI
+          MPI_Barrier(MPI_COMM_WORLD);
+#endif
+          double t0 = wallTime();
+          for (int s = 0; s < steps; ++s) eng->step();
+#ifdef NBF_MPI
+          MPI_Barrier(MPI_COMM_WORLD);
+#endif
+          double t1 = wallTime();
+          if (r >= 0) { secs.push_back(t1 - t0); comms.push_back(eng->commSeconds()); }
+          flops = eng->flopsPerStep();
+        }
+        double med = median(secs), mn = *std::min_element(secs.begin(), secs.end()), mx = *std::max_element(secs.begin(), secs.end());
+        double gflops = flops * steps / med * 1e-9, ips = flops / kFlopsPerInteraction * steps / med;
+
+        double drift = std::nan(""), pdrift = std::nan("");
+        if (a.has("energy")) {
+          // untimed: run once more and compare energy/momentum with the start
+          eng->init(p0, prm);
+          for (int s = 0; s < steps; ++s) eng->step();
+          Particles end; eng->getState(end);
+          Diag d1 = diagnostics(end, prm.eps);
+          drift = std::fabs((d1.etot - d0.etot) / d0.etot) * 100.0;
+          pdrift = std::sqrt(std::pow(d1.px - d0.px, 2) + std::pow(d1.py - d0.py, 2) + std::pow(d1.pz - d0.pz, 2)) / std::max(1e-300, d0.pscale) * 100.0;
+        }
+        if (rank == 0) {
+          std::printf("engine=%s (%s) N=%d ic=%s steps=%d threads=%d ranks=%d precision=%s\n", ename.c_str(), eng->name().c_str(), n, ic.c_str(), steps, prm.threads, ranks, kDouble ? "double" : "float");
+          std::printf("  time/run: median %.4f s  min %.4f  max %.4f   (%d reps, warm-up discarded)\n", med, mn, mx, reps);
+          std::printf("  %.2f GFLOP/s   %.3e interactions/s   comm %.4f s\n", gflops, ips, median(comms));
+          if (a.has("energy")) std::printf("  energy drift %.4g %%   momentum drift %.4g %% of sum(m|v|)\n", drift, pdrift);
+          if (a.has("csv")) {
+            const std::string path = a.str("csv", "");
+            bool fresh = !std::ifstream(path).good();
+            std::ofstream f(path, std::ios::app);
+            if (fresh)
+              f << "engine,N,threads,ranks,steps,theta,tile,seconds_median,seconds_min,seconds_max,gflops,interactions_per_sec,speedup_vs_E0,efficiency,git_commit,timestamp,comm_seconds,sched,chunk,ic,precision,energy_drift_pct,momentum_drift_pct,tag\n";
+            char ts[32]; std::time_t now = std::time(nullptr); std::strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S", std::localtime(&now));
+            char row[1024];
+            std::snprintf(row, sizeof row, "%s,%d,%d,%d,%d,%g,%d,%.6f,%.6f,%.6f,%.4f,%.6e,,,%s,%s,%.6f,%s,%d,%s,%s,%g,%g,%s\n", ename.c_str(), n, prm.threads, ranks, steps, double(prm.theta), prm.tile, med, mn, mx, gflops, ips, NBF_GIT_COMMIT, ts, median(comms), prm.sched.c_str(), prm.chunk, ic.c_str(), kDouble ? "double" : "float", drift, pdrift, a.str("tag", "").c_str());
+            f << row;
+          }
+        }
+      }
+    }
+  } catch (const std::exception& e) {
+    if (rank == 0) std::fprintf(stderr, "error: %s\n", e.what());
+    rc = 1;
+  }
+#ifdef NBF_MPI
+  MPI_Finalize();
+#endif
+  return rc;
+}
