@@ -107,6 +107,8 @@ Server -> browser: binary frame `NBF1` (36-byte header + `n x (x,y,z,speed)` flo
 for `info`, `error`, `race`, `race_done`. Details in the header comment of `src/server/server.cpp`. The WebSocket layer (SHA-1, base64,
 framing) is ~80 lines written for this project (no library available offline).
 
+Energy drift shown in the demo is exact for N <= 20 000 and a (noisy) sampled estimate above; the graph label says which.
+
 Left panel = E0 at 1 thread, right = chosen engine. If N > 30 000 the baseline panel is skipped (it would take
 seconds per step) and the speedup is **estimated** from a measured E0 interactions/second rate times N^2; the
 overlay says "(estimated)" in that case and "(live)" otherwise.

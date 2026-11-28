@@ -42,6 +42,7 @@ Single run by hand: `build/nbf --engine E5 --n 20000 --steps 10 --threads 8 --en
 
 | deliverable | location |
 |---|---|
+| **beginner explanation + how to demo** | `docs/START_HERE.md` |
 | all source code | `src/`, `bench/`, `tests/` |
 | understand the theory | `docs/THEORY.md` |
 | design, tolerances, CSV schema, deviations | `docs/ARCHITECTURE.md` |
