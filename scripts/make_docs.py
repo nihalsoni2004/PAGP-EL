@@ -369,9 +369,9 @@ def main():
     tpl = os.path.join(A.docs, "REPORT.template.md")
     if os.path.exists(tpl):
         t = open(tpl).read()
+        K["RESULTS_BODY"] = "\n\n".join(body)
+        K["DATE"] = datetime.date.today().isoformat()
         t = re.sub(r"\{\{(\w+)\}\}", lambda m: str(K.get(m.group(1), NM)), t)
-        t = t.replace("{{RESULTS_BODY}}", "\n\n".join(body))
-        t = t.replace("{{DATE}}", datetime.date.today().isoformat())
         open(os.path.join(A.docs, "REPORT.md"), "w").write(t)
     print("wrote docs/RESULTS.md%s; key figures resolved: %d" % (" and docs/REPORT.md" if os.path.exists(tpl) else "", len(K)))
 
