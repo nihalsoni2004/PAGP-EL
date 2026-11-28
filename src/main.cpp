@@ -110,20 +110,47 @@ int main(int argc, char** argv) {
           drift = std::fabs((d1.etot - d0.etot) / d0.etot) * 100.0;
           pdrift = std::sqrt(std::pow(d1.px - d0.px, 2) + std::pow(d1.py - d0.py, 2) + std::pow(d1.pz - d0.pz, 2)) / std::max(1e-300, d0.pscale) * 100.0;
         }
+        // RMS relative force error versus the exact brute-force sum (untimed)
+        double ferr = std::nan("");
+        if (a.has("force-error")) {
+          eng->init(p0, prm);
+          std::vector<real> af, ar;
+          eng->getAccel(af);
+          auto refEng = makeEngine("E1");
+          Params one = prm; one.threads = 1;
+          refEng->init(p0, one);
+          refEng->getAccel(ar);
+          double num = 0, den = 0;
+          for (size_t i = 0; i < ar.size(); ++i) { num += (double(af[i]) - ar[i]) * (double(af[i]) - ar[i]); den += double(ar[i]) * ar[i]; }
+          ferr = den > 0 ? std::sqrt(num / den) * 100.0 : 0.0;
+        }
+        // final positions as doubles (used by the float-vs-double precision study)
+        if (a.has("save-final")) {
+          eng->init(p0, prm);
+          for (int s = 0; s < steps; ++s) eng->step();
+          Particles end; eng->getState(end);
+          if (rank == 0) {
+            std::ofstream f(a.str("save-final", "final.bin"), std::ios::binary);
+            std::vector<double> buf(3 * size_t(n));
+            for (int i = 0; i < n; ++i) { buf[3 * i] = end.x[i]; buf[3 * i + 1] = end.y[i]; buf[3 * i + 2] = end.z[i]; }
+            f.write((const char*)buf.data(), buf.size() * 8);
+          }
+        }
         if (rank == 0) {
           std::printf("engine=%s (%s) N=%d ic=%s steps=%d threads=%d ranks=%d precision=%s\n", ename.c_str(), eng->name().c_str(), n, ic.c_str(), steps, prm.threads, ranks, kDouble ? "double" : "float");
           std::printf("  time/run: median %.4f s  min %.4f  max %.4f   (%d reps, warm-up discarded)\n", med, mn, mx, reps);
           std::printf("  %.2f GFLOP/s   %.3e interactions/s   comm %.4f s\n", gflops, ips, median(comms));
+          if (a.has("force-error")) std::printf("  RMS force error vs brute force: %.4g %%\n", ferr);
           if (a.has("energy")) std::printf("  energy drift %.4g %%   momentum drift %.4g %% of sum(m|v|)\n", drift, pdrift);
           if (a.has("csv")) {
             const std::string path = a.str("csv", "");
             bool fresh = !std::ifstream(path).good();
             std::ofstream f(path, std::ios::app);
             if (fresh)
-              f << "engine,N,threads,ranks,steps,theta,tile,seconds_median,seconds_min,seconds_max,gflops,interactions_per_sec,speedup_vs_E0,efficiency,git_commit,timestamp,comm_seconds,sched,chunk,ic,precision,energy_drift_pct,momentum_drift_pct,tag\n";
+              f << "engine,N,threads,ranks,steps,theta,tile,seconds_median,seconds_min,seconds_max,gflops,interactions_per_sec,speedup_vs_E0,efficiency,git_commit,timestamp,comm_seconds,sched,chunk,ic,precision,energy_drift_pct,momentum_drift_pct,tag,force_rms_error_pct\n";
             char ts[32]; std::time_t now = std::time(nullptr); std::strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S", std::localtime(&now));
             char row[1024];
-            std::snprintf(row, sizeof row, "%s,%d,%d,%d,%d,%g,%d,%.6f,%.6f,%.6f,%.4f,%.6e,,,%s,%s,%.6f,%s,%d,%s,%s,%g,%g,%s\n", ename.c_str(), n, prm.threads, ranks, steps, double(prm.theta), prm.tile, med, mn, mx, gflops, ips, NBF_GIT_COMMIT, ts, median(comms), prm.sched.c_str(), prm.chunk, ic.c_str(), kDouble ? "double" : "float", drift, pdrift, a.str("tag", "").c_str());
+            std::snprintf(row, sizeof row, "%s,%d,%d,%d,%d,%g,%d,%.6f,%.6f,%.6f,%.4f,%.6e,,,%s,%s,%.6f,%s,%d,%s,%s,%g,%g,%s,%g\n", ename.c_str(), n, prm.threads, ranks, steps, double(prm.theta), prm.tile, med, mn, mx, gflops, ips, NBF_GIT_COMMIT, ts, median(comms), prm.sched.c_str(), prm.chunk, ic.c_str(), kDouble ? "double" : "float", drift, pdrift, a.str("tag", "").c_str(), ferr);
             f << row;
           }
         }

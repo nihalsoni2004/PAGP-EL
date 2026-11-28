@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NBodyForge - parallel N-body lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>NBody<span>Forge</span></h1>
+  <div class="sub">Same galaxy, same start, two engines. Left: the naive serial baseline (E0). Right: the engine you pick.</div>
+  <div id="conn" class="pill bad">connecting...</div>
+</header>
+
+<section id="controls">
+  <div class="group">
+    <label>Particles: <b id="nLabel">20 000</b></label>
+    <input type="range" id="nSlider" min="0" max="100" value="48">
+    <div id="nWarn" class="warn"></div>
+  </div>
+  <div class="group">
+    <label>Right-panel engine</label>
+    <select id="engine">
+      <option value="E5" selected>E5 omp_simd_avx2 (AVX2 + threads)</option>
+      <option value="E6">E6 omp_tiled (AVX2 + cache blocking)</option>
+      <option value="E4">E4 omp_simd_auto (compiler SIMD)</option>
+      <option value="E3">E3 omp_sched (OpenMP)</option>
+      <option value="E2">E2 omp_static (OpenMP)</option>
+      <option value="E1">E1 serial_opt (1 thread)</option>
+      <option value="E11">E11 barnes_hut_omp (octree)</option>
+      <option value="E10">E10 barnes_hut_serial (octree)</option>
+    </select>
+    <div class="note">MPI engines E7-E9 need <code>mpirun</code>; they are measured with the benchmark scripts.</div>
+  </div>
+  <div class="group">
+    <label>Threads: <b id="thLabel">8</b></label>
+    <input type="range" id="thSlider" min="1" max="16" value="8">
+    <label>Theta (Barnes-Hut): <b id="thetaLabel">0.50</b></label>
+    <input type="range" id="thetaSlider" min="20" max="120" value="50">
+  </div>
+  <div class="group">
+    <label>Timestep dt: <b id="dtLabel">0.010</b></label>
+    <input type="range" id="dtSlider" min="2" max="30" value="10">
+    <div class="btns">
+      <button data-ic="plummer" class="ic active">Plummer cluster</button>
+      <button data-ic="disk" class="ic">Galaxy</button>
+      <button data-ic="collision" class="ic">Collision</button>
+      <button data-ic="uniform" class="ic">Cold collapse</button>
+    </div>
+  </div>
+  <div class="group">
+    <div class="btns">
+      <button id="pause">Pause</button>
+      <button id="reset">Reset</button>
+      <button id="race" class="accent">Scaling race</button>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="trails"> trails</label>
+      <label><input type="checkbox" id="tree"> octree overlay (E10/E11)</label>
+      <label><input type="checkbox" id="speedColor" checked> colour by speed</label>
+    </div>
+    <div id="status" class="note"></div>
+  </div>
+</section>
+
+<main id="panels">
+  <div class="panel">
+    <div class="title">E0 serial_naive <span>baseline, 1 thread, AoS</span></div>
+    <canvas id="c0"></canvas>
+    <div class="overlay" id="o0"></div>
+    <canvas class="graph" id="g0" width="260" height="70"></canvas>
+  </div>
+  <div class="panel">
+    <div class="title" id="rtitle">E5 omp_simd_avx2 <span>chosen engine</span></div>
+    <canvas id="c1"></canvas>
+    <div class="overlay" id="o1"></div>
+    <div id="speedup" class="speedup"></div>
+    <canvas class="graph" id="g1" width="260" height="70"></canvas>
+  </div>
+</main>
+
+<section id="racePanel" hidden>
+  <h2>Scaling race: same simulation, 1 &rarr; N threads</h2>
+  <canvas id="raceCanvas" width="1100" height="260"></canvas>
+  <div class="note">Bars = measured steps per second on this machine. Dotted markers = ideal linear speedup. The gap is the lesson (Amdahl's law, memory, hybrid P/E cores).</div>
+</section>
+
+<footer>Drag = orbit &middot; wheel = zoom &middot; both panels share one camera. Numbers on screen are measured live, never faked.</footer>
+<script src="viewer.js"></script>
+</body>
+</html>
