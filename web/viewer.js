@@ -14,12 +14,20 @@ const DIST_FOR_IC = { plummer: 4.5, disk: 4.5, collision: 9, uniform: 4.5 };
 
 // ------------------------------------------------------------------ WebGL
 const VS = `attribute vec4 a; uniform mat4 uMVP; uniform float uSize; uniform float uSpeedScale; varying float vS;
-void main(){ vec4 p = uMVP*vec4(a.xyz,1.0); gl_Position = p; gl_PointSize = clamp(uSize/ max(p.w,0.1), 1.5, 14.0); vS = a.w*uSpeedScale; }`;
+void main(){ vec4 p = uMVP*vec4(a.xyz,1.0); gl_Position = p; gl_PointSize = clamp(uSize/ max(p.w,0.1), 2.0, 40.0); vS = a.w*uSpeedScale; }`;
 const FS = `precision mediump float; varying float vS; uniform float uAlpha; uniform float uMono;
-void main(){ vec2 c = gl_PointCoord-0.5; float d = dot(c,c)*4.0; if(d>1.0) discard; float g = exp(-d*3.5);
-  vec3 cold = vec3(0.25,0.45,1.0), mid = vec3(0.7,0.9,1.0), hot = vec3(1.0,0.65,0.25);
+void main(){
+  vec2 c = gl_PointCoord-0.5; float r2 = dot(c,c)*4.0; if(r2>1.0) discard;
+  float halo = exp(-r2*5.0)*0.34;
+  float body = exp(-r2*15.0)*0.72;
+  float core = exp(-r2*52.0)*0.95;
+  float light = halo + body + core;
+  vec3 cold = vec3(0.48,0.67,1.0), mid = vec3(0.91,0.94,1.0), hot = vec3(1.0,0.72,0.43);
   float s = clamp(vS,0.0,1.0); vec3 col = s<0.5 ? mix(cold,mid,s*2.0) : mix(mid,hot,(s-0.5)*2.0);
-  col = mix(col, vec3(1.0,0.75,0.45), uMono); gl_FragColor = vec4(col*g*uAlpha, g*uAlpha); }`;
+  col = mix(col, vec3(1.0,0.82,0.62), uMono);
+  vec3 radiance = col*(halo*0.82 + body*0.95 + core*1.25) + vec3(core*0.28);
+  gl_FragColor = vec4(radiance*uAlpha, light*uAlpha);
+}`;
 const LVS = `attribute vec3 a; uniform mat4 uMVP; void main(){ gl_Position = uMVP*vec4(a,1.0); }`;
 const LFS = `precision mediump float; void main(){ gl_FragColor = vec4(0.2,1.0,0.5,0.35); }`;
 const QVS = `attribute vec2 a; void main(){ gl_Position = vec4(a,0.0,1.0); }`;
@@ -32,7 +40,7 @@ function program(gl, vs, fs) {
   return p;
 }
 panels.forEach((P) => {
-  const gl = P.gl = P.canvas.getContext("webgl", { preserveDrawingBuffer: true, antialias: false, alpha: false });
+  const gl = P.gl = P.canvas.getContext("webgl", { preserveDrawingBuffer: true, antialias: true, alpha: false });
   if (!gl) { alert("WebGL is not available in this browser."); return; }
   P.prog = program(gl, VS, FS); P.lprog = program(gl, LVS, LFS); P.qprog = program(gl, QVS, QFS);
   P.buf = gl.createBuffer(); P.boxBuf = gl.createBuffer(); P.quad = gl.createBuffer();
@@ -69,7 +77,7 @@ function draw(P) {
   gl.useProgram(P.prog);
   gl.uniformMatrix4fv(gl.getUniformLocation(P.prog, "uMVP"), false, M);
   const n = P.n, alpha = Math.min(0.9, Math.max(0.1, 12.0 / Math.sqrt(n)));
-  gl.uniform1f(gl.getUniformLocation(P.prog, "uSize"), 18.0 * devicePixelRatio * Math.min(1.5, Math.max(0.5, 6000 / Math.sqrt(n) / 60)));
+  gl.uniform1f(gl.getUniformLocation(P.prog, "uSize"), 29.0 * devicePixelRatio * Math.min(1.35, Math.max(0.62, Math.sqrt(5000 / n))));
   gl.uniform1f(gl.getUniformLocation(P.prog, "uAlpha"), alpha);
   gl.uniform1f(gl.getUniformLocation(P.prog, "uSpeedScale"), 1 / P.speedMax);
   gl.uniform1f(gl.getUniformLocation(P.prog, "uMono"), state.speedColor ? 0 : 1);
