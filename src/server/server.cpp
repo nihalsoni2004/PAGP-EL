@@ -213,7 +213,11 @@ class Session {
   void startSims() {
     paused_ = false; treeFlag_ = cfg_.tree; leftStepSec_ = 0; leftRunning_ = false;
     Params prm; prm.dt = real(cfg_.dt); prm.eps = real(cfg_.eps); prm.theta = real(cfg_.theta); prm.threads = cfg_.threads;
-    prm.sched = "dynamic"; prm.chunk = 16;
+    // dynamic scheduling copes with unequal P/E cores, but the chunk must match the loop:
+    //  E5/E6 loop over blocks of 64 targets -> grab 1 block at a time (a chunk of 16 blocks
+    //  would leave only ~2 threads busy for N ~ 1000); E3/E10/E11 loop over single targets -> 16.
+    prm.sched = "dynamic";
+    prm.chunk = (cfg_.engine == "E5" || cfg_.engine == "E6") ? 1 : 16;
     Particles p0 = makeIC(cfg_.ic, cfg_.n, uint64_t(cfg_.seed), cfg_.eps);
     const bool runLeft = cfg_.n <= cfg_.baselineMaxN;
     if (runLeft) {
@@ -232,7 +236,9 @@ class Session {
     if (!eng) { text("{\"type\":\"error\",\"msg\":\"engine " + key + " is not available in this build\"}"); return; }
     try { eng->init(p0, prm); } catch (const std::exception& e) { text(std::string("{\"type\":\"error\",\"msg\":\"") + e.what() + "\"}"); return; }
     const int n = p0.n;
-    Diag d0 = diagnostics(p0, prm.eps, 3000, 800);
+    const int kExactMax = 20000;  // exact O(N^2) energy up to here; a noisy sampled estimate above
+    Diag d0 = diagnostics(p0, prm.eps, kExactMax, 4000);
+    text(std::string("{\"type\":\"energy\",\"panel\":") + std::to_string(panel) + ",\"exact\":" + (n <= kExactMax ? "true" : "false") + "}");
     double drift = 0, ema = 0, lastSend = 0, lastTree = 0, lastE = wallTime();
     uint32_t step = 0;
     Particles snap;
@@ -248,9 +254,9 @@ class Session {
       ema = ema == 0 ? dt : 0.8 * ema + 0.2 * dt;
       if (panel == 0) leftStepSec_ = ema;
       double now = wallTime();
-      if (now - lastE > 2.0) {  // energy drift (exact for small N, sampled estimate for big N)
+      if (now - lastE > 2.5) {  // energy drift (exact for small N, sampled estimate for big N)
         eng->getState(snap);
-        Diag d = diagnostics(snap, prm.eps, 3000, 800);
+        Diag d = diagnostics(snap, prm.eps, kExactMax, 4000);
         drift = (d.etot - d0.etot) / std::fabs(d0.etot) * 100.0;
         lastE = wallTime();
       }

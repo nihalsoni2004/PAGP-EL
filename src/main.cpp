@@ -57,7 +57,8 @@ int main(int argc, char** argv) {
       auto eng = makeEngine(ename);
       if (!eng) throw std::runtime_error("engine '" + ename + "' unknown or not built (try --list)");
       Particles p0 = makeIC(ic, n, seed, prm.eps);
-      Diag d0 = diagnostics(p0, prm.eps);
+      const int maxExact = a.has("exact-energy") ? 1000000000 : 6000;  // force the exact O(N^2) energy
+      Diag d0 = diagnostics(p0, prm.eps, maxExact);
 
       // Optional trajectory dump for scripts/render_video.py
       if (a.has("dump")) {
@@ -106,7 +107,7 @@ int main(int argc, char** argv) {
           eng->init(p0, prm);
           for (int s = 0; s < steps; ++s) eng->step();
           Particles end; eng->getState(end);
-          Diag d1 = diagnostics(end, prm.eps);
+          Diag d1 = diagnostics(end, prm.eps, maxExact);
           drift = std::fabs((d1.etot - d0.etot) / d0.etot) * 100.0;
           pdrift = std::sqrt(std::pow(d1.px - d0.px, 2) + std::pow(d1.py - d0.py, 2) + std::pow(d1.pz - d0.pz, 2)) / std::max(1e-300, d0.pscale) * 100.0;
         }
