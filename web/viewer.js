@@ -68,7 +68,7 @@ function draw(P) {
   gl.blendFunc(gl.ONE, gl.ONE);  // additive: overlapping stars add up -> glow
   gl.useProgram(P.prog);
   gl.uniformMatrix4fv(gl.getUniformLocation(P.prog, "uMVP"), false, M);
-  const n = P.n, alpha = Math.min(0.9, Math.max(0.08, 6.0 / Math.sqrt(n)));
+  const n = P.n, alpha = Math.min(0.9, Math.max(0.1, 12.0 / Math.sqrt(n)));
   gl.uniform1f(gl.getUniformLocation(P.prog, "uSize"), 18.0 * devicePixelRatio * Math.min(1.5, Math.max(0.5, 6000 / Math.sqrt(n) / 60)));
   gl.uniform1f(gl.getUniformLocation(P.prog, "uAlpha"), alpha);
   gl.uniform1f(gl.getUniformLocation(P.prog, "uSpeedScale"), 1 / P.speedMax);
