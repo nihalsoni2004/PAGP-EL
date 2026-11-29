@@ -18,6 +18,8 @@ make demo                      # live demo: open http://localhost:8000 in your W
 ```
 Then the measurements (plug in the laptop, close other programs; takes a while):
 ```bash
+make quick-ladder              # ~2 min: all 12 engines at N=13000, prints a table (best for slides)
+make accuracy                  # accuracy of every engine vs E0 -> results/engine_accuracy.csv
 make bench                     # all 13 experiments -> results/*.csv
 make plots                     # -> docs/figures/*.png
 make docs                      # -> docs/RESULTS.md, docs/REPORT.md  (numbers come only from the CSVs)

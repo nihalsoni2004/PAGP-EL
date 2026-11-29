@@ -1,13 +1,15 @@
 # NBodyForge -- convenience targets. `make help` lists them.
 JOBS ?= $(shell nproc)
 
-.PHONY: help build build-double test test-double test-mpi test-all bench bench-quick plots docs demo video vec-report clean distclean all
+.PHONY: quick-ladder accuracy help build build-double test test-double test-mpi test-all bench bench-quick plots docs demo video vec-report clean distclean all
 
 help:
 	@echo "make build        - configure + compile (float, AVX2, MPI if found)"
 	@echo "make build-double - double-precision build used for validation"
 	@echo "make test         - float + double suites, MPI (1,2,4 ranks), web smoke test -> results/tests.txt"
 	@echo "make bench        - run all experiments -> results/*.csv  (slow; see docs/README)"
+	@echo "make quick-ladder - ~2 min: all 12 engines at N=13000, prints a table (use for slides)"
+	@echo "make accuracy    - accuracy of every engine vs E0 -> results/engine_accuracy.csv"
 	@echo "make bench-quick  - tiny pipeline check into /tmp (does not touch results/)"
 	@echo "make plots        - draw docs/figures/*.png from results/*.csv"
 	@echo "make docs         - generate docs/RESULTS.md and docs/REPORT.md from the CSVs"
@@ -37,6 +39,12 @@ test-all: test
 
 bench: build build-double
 	python3 scripts/bench.py all
+
+quick-ladder: build
+	python3 scripts/bench.py quickladder
+
+accuracy: build
+	python3 scripts/engine_accuracy.py
 
 bench-quick: build build-double
 	python3 scripts/bench.py all --quick --out /tmp/nbodyforge_quick
