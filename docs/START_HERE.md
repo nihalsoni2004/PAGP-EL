@@ -67,7 +67,7 @@ the project has an experiment that shows this.
 | E10 | barnes_hut_serial | tree algorithm, one core |
 | E11 | barnes_hut_omp | tree algorithm, all cores |
 
-(The web demo offers E1-E6, E10, E11; the MPI ones need `mpirun` and are covered by the benchmarks/tests.)
+(The web demo's dropdown lists the 7 fastest engines of the benchmark: E7, E8, E6, E5, E9, E11, E2. E7-E9 are MPI: the server starts them with `mpirun`, so OpenMPI must be installed. E0 is always the left panel.)
 
 ## 4. What this project is useful for
 
@@ -83,8 +83,8 @@ the project has an experiment that shows this.
 | control | what it does |
 |---|---|
 | **Particles** slider | number of stars N, from 1 000 to 200 000 (logarithmic slider). Above 30 000 the left baseline panel switches off (too slow) and speedup becomes *estimated*. |
-| **Right-panel engine** | which engine runs on the right (E5 default). Left is always E0. |
-| **Threads** | how many CPU threads the right engine may use (max = what your browser reports, 16 on your laptop). |
+| **Right-panel engine** | which engine runs on the right (the 7 fastest; E6 default). Left is always E0. |
+| **Threads / processes** | CPU threads for OpenMP engines; number of processes for E7/E8; total threads for E9 (2 processes). |
 | **Theta** | Barnes-Hut accuracy knob (only matters for E10/E11). Higher = faster, rougher. |
 | **Timestep dt** | size of each time step. Smaller = more accurate, slower motion per step. |
 | **Plummer cluster / Galaxy / Collision / Cold collapse** | the starting situation: a round star cluster; a spinning disk galaxy; two galaxies crashing; a cloud collapsing under gravity. |

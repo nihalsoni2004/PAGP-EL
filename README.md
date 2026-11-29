@@ -68,7 +68,7 @@ The 13 experiments: machine info, engine ladder, strong scaling, weak scaling, P
 | item | status |
 |---|---|
 | Engines E0-E11 | implemented; all pass validation (float 66 checks, double 66, MPI 16 × 3 rank counts) |
-| Live demo (WebGL + WebSocket server) | implemented; server verified by a socket-level test; browser rendering must be checked by you (see below) |
+| Live demo (WebGL + WebSocket server) | implemented; dropdown = the 7 fastest engines of the benchmark (E7, E8, E6, E5, E9, E11, E2); MPI engines are started through `mpirun` by the server |
 | Benchmark pipeline | implemented; pipeline verified end-to-end on tiny sizes; **real numbers: run `make bench`** |
 | Report / results | generator implemented; **content appears after `make bench`** |
 | Stretch S1 Numba, S2 CUDA-kernel (simulator) | implemented and verified; S3 OpenCL/SYCL, S4 OpenACC, S5 PyTorch: **not implemented** |

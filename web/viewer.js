@@ -160,11 +160,11 @@ $("trails").onchange = (e) => { state.trails = e.target.checked; panels.forEach(
 $("tree").onchange = (e) => { state.tree = e.target.checked; send("tree " + (state.tree ? 1 : 0)); };
 $("speedColor").onchange = (e) => { state.speedColor = e.target.checked; };
 $("race").onclick = () => {
-  const c = cfg(), n = Math.min(c.n, 30000), ts = [1, 2, 4, 8, 16].filter((t) => t <= Math.max(1, HW));
+  const c = cfg(), mpi = ["E7", "E8", "E9"].includes(c.engine), eng = mpi ? "E5" : c.engine, n = Math.min(c.n, 30000), ts = [1, 2, 4, 8, 16].filter((t) => t <= Math.max(1, HW));
   raceBars = []; $("racePanel").hidden = false; drawRace();
   panels.forEach((P) => { P.n = 0; P.hasData = false; });
-  $("status").textContent = `scaling race: engine ${c.engine}, N=${n}, threads ${ts.join(", ")} ...`;
-  send(`race engine=${c.engine} n=${n} threads=${ts.join(",")}`);
+  $("status").textContent = `scaling race: engine ${eng}${mpi ? " (OpenMP engine used because the selection is an MPI engine)" : ""}, N=${n}, threads ${ts.join(", ")} ...`;
+  send(`race engine=${eng} n=${n} threads=${ts.join(",")}`);
 };
 
 // orbit + zoom (shared by both panels)

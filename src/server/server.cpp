@@ -13,6 +13,10 @@
 // Octree overlay, type 'NBT1': u32 magic, u32 panel, u32 count, then count*(cx,cy,cz,half) float32.
 // Everything else is small JSON text messages.
 #include <arpa/inet.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <omp.h>
@@ -137,6 +141,7 @@ static std::map<std::string, std::string> parseKV(const std::string& s) {
   return m;
 }
 
+static std::string g_nbf;  // path of the nbf binary (used to start MPI engines)
 static double g_baseRate = 0;  // E0 interactions per second, measured once (for the "est." speedup)
 static std::mutex g_baseMtx;
 static double baselineRate() {
@@ -227,7 +232,79 @@ class Session {
     } else {
       text("{\"type\":\"info\",\"panel\":0,\"msg\":\"baseline E0 skipped: N=" + std::to_string(cfg_.n) + " is too slow for a live panel; speedup is estimated from a measured E0 rate x N^2\"}");
     }
-    th_[1] = std::thread([this, p0, prm] { simLoop(1, cfg_.engine, p0, prm); });
+    if (cfg_.engine == "E7" || cfg_.engine == "E8" || cfg_.engine == "E9")
+      th_[1] = std::thread([this] { mpiLoop(cfg_); });
+    else
+      th_[1] = std::thread([this, p0, prm] { simLoop(1, cfg_.engine, p0, prm); });
+  }
+
+  // MPI engines need several processes: start `mpirun nbf --stream <fifo>` and forward its frames.
+  //   E7 / E8: ranks = threads slider, 1 thread each.  E9: 2 ranks x (threads/2) OpenMP threads.
+  void mpiLoop(Cfg cfg) {
+    static std::atomic<int> seq{0};
+    const std::string fifo = "/tmp/nbodyforge_" + std::to_string(getpid()) + "_" + std::to_string(++seq);
+    const std::string log = fifo + ".log";
+    unlink(fifo.c_str());
+    if (mkfifo(fifo.c_str(), 0600) != 0) { text("{\"type\":\"error\",\"msg\":\"cannot create pipe for MPI engine\"}"); return; }
+    int fd = open(fifo.c_str(), O_RDWR | O_NONBLOCK);  // we hold the read end (and a dummy write end: no EOF while waiting)
+    int ranks = 1, thr = 1;
+    if (cfg.engine == "E9") { ranks = cfg.threads >= 2 ? 2 : 1; thr = std::max(1, cfg.threads / ranks); }
+    else { ranks = std::max(1, std::min(cfg.threads, 16)); }
+    pid_t pid = fork();
+    if (pid == 0) {
+      setpgid(0, 0);
+      int lf = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+      if (lf >= 0) { dup2(lf, 1); dup2(lf, 2); }
+      setenv("OMPI_ALLOW_RUN_AS_ROOT", "1", 1); setenv("OMPI_ALLOW_RUN_AS_ROOT_CONFIRM", "1", 1);
+      setenv("OMP_PROC_BIND", "false", 1);
+      std::vector<std::string> a = {"mpirun", "--oversubscribe", "--bind-to", "none", "-np", std::to_string(ranks), g_nbf, "--engine", cfg.engine,
+                                    "--n", std::to_string(cfg.n), "--ic", cfg.ic, "--threads", std::to_string(thr), "--theta", std::to_string(cfg.theta),
+                                    "--dt", std::to_string(cfg.dt), "--seed", std::to_string(cfg.seed), "--comm", "ring", "--stream", fifo};
+      std::vector<char*> av;
+      for (auto& x : a) av.push_back(&x[0]);
+      av.push_back(nullptr);
+      execvp("mpirun", av.data());
+      _exit(127);
+    }
+    const double rate = baselineRate();
+    std::vector<char> acc, chunk(1 << 16);
+    bool stopped = false, failed = false;
+    while (!stopFlag_ && alive_) {
+      if (paused_ != stopped) { kill(-pid, paused_ ? SIGSTOP : SIGCONT); stopped = paused_; }
+      int st;
+      if (waitpid(pid, &st, WNOHANG) > 0) { failed = true; pid = -1; break; }
+      pollfd pf{fd, POLLIN, 0};
+      if (poll(&pf, 1, 50) <= 0) continue;
+      ssize_t k = read(fd, chunk.data(), chunk.size());
+      if (k > 0) acc.insert(acc.end(), chunk.begin(), chunk.begin() + k);
+      while (acc.size() >= 4) {
+        uint32_t len; std::memcpy(&len, acc.data(), 4);
+        if (acc.size() < 4 + size_t(len)) break;
+        std::vector<char> frame(acc.begin() + 4, acc.begin() + 4 + len);
+        acc.erase(acc.begin(), acc.begin() + 4 + len);
+        uint32_t n; std::memcpy(&n, frame.data() + 8, 4);
+        float* hf = (float*)(frame.data() + 16);
+        double base = (leftRunning_ && leftStepSec_ > 0) ? double(leftStepSec_) : double(n) * n / rate;
+        hf[3] = hf[0] > 0 ? float(base / (hf[0] / 1000.0)) : 0.f;  // speedup vs E0
+        binary(frame);
+      }
+    }
+    if (failed) {
+      std::string msg = "MPI engine stopped. Is mpirun installed? (sudo apt install openmpi-bin)";
+      std::ifstream lg(log); std::string line, last;
+      while (std::getline(lg, line)) if (!line.empty()) last = line;
+      if (!last.empty()) msg += " Last message: " + last;
+      for (auto& c : msg) if (c == '"' || c == '\\') c = ' ';
+      text("{\"type\":\"error\",\"msg\":\"" + msg + "\"}");
+    }
+    if (pid > 0) {  // ask the child to stop by closing the pipe, then make sure it is gone
+      kill(-pid, SIGCONT);
+      close(fd); fd = -1;
+      for (int i = 0; i < 30; ++i) { int st; if (waitpid(pid, &st, WNOHANG) > 0) { pid = -1; break; } std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+      if (pid > 0) { kill(-pid, SIGKILL); waitpid(pid, nullptr, 0); }
+    }
+    if (fd >= 0) close(fd);
+    unlink(fifo.c_str()); unlink(log.c_str());
   }
 
   void simLoop(int panel, const std::string& key, Particles p0, Params prm) {
@@ -300,6 +377,7 @@ class Session {
     for (int t : ts) {
       if (stopFlag_ || !alive_) return;
       prm.threads = t; omp_set_num_threads(t);
+      if (key == "E7" || key == "E8" || key == "E9") { text("{\"type\":\"error\",\"msg\":\"scaling race needs an OpenMP engine (E2, E5, E6, E11)\"}"); return; }
       auto eng = makeEngine(key);
       if (!eng) { text("{\"type\":\"error\",\"msg\":\"engine not available\"}"); return; }
       eng->init(p0, prm); eng->step();  // warm up
@@ -395,6 +473,12 @@ int main(int argc, char** argv) {
   Args a(argc, argv);
   int port = a.num("port", 8000);
   g_web = a.str("web", "web");
+  {
+    char exe[4096]; ssize_t k = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    std::string dir = ".";
+    if (k > 0) { exe[k] = 0; dir = exe; dir = dir.substr(0, dir.rfind('/')); }
+    g_nbf = a.str("nbf", dir + "/nbf");
+  }
   std::string host = a.str("host", "127.0.0.1");
   int ls = socket(AF_INET, SOCK_STREAM, 0);
   int one = 1;

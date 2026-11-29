@@ -84,5 +84,16 @@ while time.time() - t0 < 10 and not info:
     op, p = recv_frame()
     if op == 1 and b"baseline E0 skipped" in p: info = True
 check("baseline panel auto-disabled at high N", info)
+import shutil
+if shutil.which("mpirun"):
+    send_text("start n=1500 ic=plummer engine=E7 threads=2")
+    got = 0; t0 = time.time(); err = None
+    while time.time() - t0 < 20 and got < 3:
+        op, p = recv_frame()
+        if op == 1 and b'"error"' in p: err = p.decode(); break
+        if op == 2 and struct.unpack("<I", p[:4])[0] == 0x3146424E and struct.unpack("<I", p[4:8])[0] == 1: got += 1
+    check("MPI engine E7 streams frames (server starts mpirun)", got >= 3, err or "")
+else:
+    print("%-52s SKIPPED (mpirun not installed)" % "MPI engine streaming")
 s.close()
 print("\nALL PASS" if ok else "\nSOME FAILED"); sys.exit(0 if ok else 1)
