@@ -1,8 +1,11 @@
 # NBodyForge: parallel N-body gravity on a hybrid-core laptop
 
-A softened-gravity N-body simulator with **twelve interchangeable engines** (naive serial → SoA → OpenMP → AVX2 SIMD →
+A softened-gravity N-body simulator with **12 command-line engines (E0–E11)** (naive serial → SoA → OpenMP → AVX2 SIMD →
 cache tiling → MPI / hybrid → Barnes-Hut octree), a complete validation suite, a measurement pipeline that turns real runs
 into CSV → figures → report, a live WebGL demo (baseline vs your engine, side by side) and a video renderer.
+
+The live demo offers **7 engines** in its dropdown; E0 is always the fixed baseline. Engines omitted from the dropdown remain
+available from the command line and benchmark tools. See the full engine list below.
 
 > **Honesty rule of this repo:** no performance number is typed by hand. Everything in `docs/RESULTS.md` and `docs/REPORT.md`
 > is generated from CSV files that *your* machine produces with `make bench`. Until you run it those documents say
@@ -18,7 +21,7 @@ make demo                      # live demo: open http://localhost:8000 in your W
 ```
 Then the measurements (plug in the laptop, close other programs; takes a while):
 ```bash
-make quick-ladder              # ~2 min: all 12 engines at N=13000, prints a table (best for slides)
+make quick-ladder              # ~2 min: all 12 command-line engines at N=13000, prints a table (best for slides)
 make accuracy                  # accuracy of every engine vs E0 -> results/engine_accuracy.csv
 make bench                     # all 13 experiments -> results/*.csv
 make plots                     # -> docs/figures/*.png
@@ -28,6 +31,9 @@ make video                     # -> docs/demo/collision.mp4
 Single run by hand: `build/nbf --engine E5 --n 20000 --steps 10 --threads 8 --energy` (see `build/nbf --list`).
 
 ## The engines
+
+The table lists all 12 command-line engines. The web demo dropdown is a smaller selection (E7, E8, E6, E5, E9, E11, E2);
+its left panel always runs E0 as the baseline.
 
 | id | name | idea |
 |---|---|---|
