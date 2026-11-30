@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <csignal>
 #include <ctime>
 #include <fstream>
 #include <iostream>
@@ -27,6 +28,63 @@ static double median(std::vector<double> v) {
   std::sort(v.begin(), v.end());
   size_t k = v.size();
   return k % 2 ? v[k / 2] : 0.5 * (v[k / 2 - 1] + v[k / 2]);
+}
+
+// Streaming mode for the web demo: run forever and write frames to a FIFO (rank 0 only).
+// Frame = u32 length + the same "NBF1" binary frame the server sends to the browser.
+// MPI engines cannot run inside the server process, so the server starts `mpirun nbf --stream`.
+static void runStream(IEngine& eng, const Particles& p0, const Params& prm, const std::string& fifo, int rank) {
+  std::signal(SIGPIPE, SIG_IGN);
+  eng.init(p0, prm);
+  std::FILE* f = rank == 0 ? std::fopen(fifo.c_str(), "wb") : nullptr;
+  const int n = p0.n;
+  Diag d0 = diagnostics(p0, prm.eps, 20000, 4000);
+  double ema = 0, lastSend = 0, lastE = wallTime(), drift = 0;
+  uint32_t step = 0;
+  Particles snap;
+  std::vector<char> buf;
+  for (;;) {
+    double t0 = wallTime();
+    eng.step();
+    double dt = wallTime() - t0;
+    ++step;
+    int ctl[2] = {0, 0};
+    if (rank == 0) {
+      ema = ema == 0 ? dt : 0.8 * ema + 0.2 * dt;
+      double now = wallTime();
+      ctl[0] = now - lastSend >= 0.033; ctl[1] = now - lastE > 2.5;
+    }
+#ifdef NBF_MPI
+    MPI_Bcast(ctl, 2, MPI_INT, 0, MPI_COMM_WORLD);
+#endif
+    int stop = 0;
+    if (ctl[0] || ctl[1]) {
+      eng.getState(snap);  // collective for MPI engines: every rank must call it
+      if (rank == 0) {
+        if (ctl[1]) { Diag d = diagnostics(snap, prm.eps, 20000, 4000); drift = (d.etot - d0.etot) / std::fabs(d0.etot) * 100.0; lastE = wallTime(); }
+        if (ctl[0]) {
+          buf.resize(4 + 36 + size_t(n) * 16);
+          uint32_t* h = (uint32_t*)buf.data();
+          h[0] = 36 + uint32_t(n) * 16; h[1] = 0x3146424E; h[2] = 1; h[3] = uint32_t(n); h[4] = step;
+          float* hf = (float*)(buf.data() + 20);
+          hf[0] = float(ema * 1000); hf[1] = float(eng.flopsPerStep() / ema * 1e-9);
+          hf[2] = float(kFlopsPerInteraction * double(n) * n / ema * 1e-9); hf[3] = 0.f; hf[4] = float(drift);
+          float* o = (float*)(buf.data() + 40);
+          for (int i = 0; i < n; ++i) {
+            o[4 * i] = float(snap.x[i]); o[4 * i + 1] = float(snap.y[i]); o[4 * i + 2] = float(snap.z[i]);
+            o[4 * i + 3] = std::sqrt(float(snap.vx[i]) * snap.vx[i] + float(snap.vy[i]) * snap.vy[i] + float(snap.vz[i]) * snap.vz[i]);
+          }
+          if (std::fwrite(buf.data(), 1, buf.size(), f) != buf.size() || std::fflush(f) != 0) stop = 1;  // server closed the pipe
+          lastSend = wallTime();
+        }
+      }
+    }
+#ifdef NBF_MPI
+    MPI_Bcast(&stop, 1, MPI_INT, 0, MPI_COMM_WORLD);
+#endif
+    if (stop) break;
+  }
+  if (f) std::fclose(f);
 }
 
 int main(int argc, char** argv) {
@@ -57,10 +115,12 @@ int main(int argc, char** argv) {
       auto eng = makeEngine(ename);
       if (!eng) throw std::runtime_error("engine '" + ename + "' unknown or not built (try --list)");
       Particles p0 = makeIC(ic, n, seed, prm.eps);
-      Diag d0 = diagnostics(p0, prm.eps);
+      const int maxExact = a.has("exact-energy") ? 1000000000 : 6000;  // force the exact O(N^2) energy
+      Diag d0 = diagnostics(p0, prm.eps, maxExact);
 
-      // Optional trajectory dump for scripts/render_video.py
-      if (a.has("dump")) {
+      if (a.has("stream")) {
+        runStream(*eng, p0, prm, a.str("stream", ""), rank);
+      } else if (a.has("dump")) {  // Optional trajectory dump for scripts/render_video.py
         std::ofstream f(a.str("dump", "frames.bin"), std::ios::binary);
         const int every = a.num("dump-every", 5);
         eng->init(p0, prm);
@@ -106,7 +166,7 @@ int main(int argc, char** argv) {
           eng->init(p0, prm);
           for (int s = 0; s < steps; ++s) eng->step();
           Particles end; eng->getState(end);
-          Diag d1 = diagnostics(end, prm.eps);
+          Diag d1 = diagnostics(end, prm.eps, maxExact);
           drift = std::fabs((d1.etot - d0.etot) / d0.etot) * 100.0;
           pdrift = std::sqrt(std::pow(d1.px - d0.px, 2) + std::pow(d1.py - d0.py, 2) + std::pow(d1.pz - d0.pz, 2)) / std::max(1e-300, d0.pscale) * 100.0;
         }

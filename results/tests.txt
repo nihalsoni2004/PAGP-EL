@@ -219,10 +219,11 @@ GET /viewer.js                                       PASS
 handshake accepts key (SHA-1/base64 correct)         PASS 
 frames arrive from BOTH panels                       PASS {0: 3, 1: 3}
 frame size = 36 + 16*n bytes                         PASS n=1500
-stats header sane (ms/step, GFLOP/s, speedup)        PASS (0.88, 51.114, 51.114, 10.702, 0.0)
+stats header sane (ms/step, GFLOP/s, speedup)        PASS (1.168, 38.538, 38.538, 8.613, 0.0)
 octree boxes streamed for Barnes-Hut                 PASS 
 scaling race reports each thread count               PASS 2
 baseline panel auto-disabled at high N               PASS 
+MPI engine E7 streams frames (server starts mpirun)  PASS 
 
 ALL PASS
 

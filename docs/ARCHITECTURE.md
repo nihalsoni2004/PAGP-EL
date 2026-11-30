@@ -107,7 +107,9 @@ Server -> browser: binary frame `NBF1` (36-byte header + `n x (x,y,z,speed)` flo
 for `info`, `error`, `race`, `race_done`. Details in the header comment of `src/server/server.cpp`. The WebSocket layer (SHA-1, base64,
 framing) is ~80 lines written for this project (no library available offline).
 
-Left panel = E0 at 1 thread, right = chosen engine. If N > 30 000 the baseline panel is skipped (it would take
+Energy drift shown in the demo is exact for N <= 20 000 and a (noisy) sampled estimate above; the graph label says which.
+
+Left panel = E0 at 1 thread, right = chosen engine (dropdown: E7, E8, E6, E5, E9, E11, E2). If N > 30 000 the baseline panel is skipped (it would take
 seconds per step) and the speedup is **estimated** from a measured E0 interactions/second rate times N^2; the
 overlay says "(estimated)" in that case and "(live)" otherwise.
 
@@ -126,8 +128,8 @@ engine at 1 thread / (threads x ranks)). Blank = reference run missing = not mea
 * **Scalar kernel uses `rsqrtss` + Newton for float**; E0 keeps `sqrt` + divide (that *is* the baseline).
 * **Allocator** uses `std::aligned_alloc` with 64-byte alignment (spec said 32; 64 = cache line, also satisfies AVX2).
   The kernels use unaligned loads (`loadu`) because MPI blocks start at arbitrary offsets; on aligned addresses they cost the same.
-* **MPI engines are not in the live demo dropdown**: the demo server is one process with two simulation threads, MPI needs
-  `mpirun`. They are measured with the benchmark scripts and validated by `test_mpi`.
+* **MPI engines in the live demo** run as a separate `mpirun nbf --stream <fifo>` job started by the server (MPI cannot run inside
+  the server process). Rank 0 writes frames to a FIFO; the server forwards them to the browser and adds the speedup. Pause = SIGSTOP of the job, stop = closing the pipe.
 * **Octree depth is limited** (22 levels for float) and coincident particles merge into one leaf; documented in `octree.cpp`.
 * **Roofline intensity is analytic** (assumes sources stream from memory) and says so on the plot.
 * **Tests were developed on a 1-core Linux sandbox**: correctness (all tests incl. MPI with oversubscribed ranks) was verified

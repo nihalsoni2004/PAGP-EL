@@ -18,6 +18,8 @@ make demo                      # live demo: open http://localhost:8000 in your W
 ```
 Then the measurements (plug in the laptop, close other programs; takes a while):
 ```bash
+make quick-ladder              # ~2 min: all 12 engines at N=13000, prints a table (best for slides)
+make accuracy                  # accuracy of every engine vs E0 -> results/engine_accuracy.csv
 make bench                     # all 13 experiments -> results/*.csv
 make plots                     # -> docs/figures/*.png
 make docs                      # -> docs/RESULTS.md, docs/REPORT.md  (numbers come only from the CSVs)
@@ -42,6 +44,7 @@ Single run by hand: `build/nbf --engine E5 --n 20000 --steps 10 --threads 8 --en
 
 | deliverable | location |
 |---|---|
+| **beginner explanation + how to demo** | `docs/START_HERE.md` |
 | all source code | `src/`, `bench/`, `tests/` |
 | understand the theory | `docs/THEORY.md` |
 | design, tolerances, CSV schema, deviations | `docs/ARCHITECTURE.md` |
@@ -65,7 +68,7 @@ The 13 experiments: machine info, engine ladder, strong scaling, weak scaling, P
 | item | status |
 |---|---|
 | Engines E0-E11 | implemented; all pass validation (float 66 checks, double 66, MPI 16 × 3 rank counts) |
-| Live demo (WebGL + WebSocket server) | implemented; server verified by a socket-level test; browser rendering must be checked by you (see below) |
+| Live demo (WebGL + WebSocket server) | implemented; dropdown = the 7 fastest engines of the benchmark (E7, E8, E6, E5, E9, E11, E2); MPI engines are started through `mpirun` by the server |
 | Benchmark pipeline | implemented; pipeline verified end-to-end on tiny sizes; **real numbers: run `make bench`** |
 | Report / results | generator implemented; **content appears after `make bench`** |
 | Stretch S1 Numba, S2 CUDA-kernel (simulator) | implemented and verified; S3 OpenCL/SYCL, S4 OpenACC, S5 PyTorch: **not implemented** |

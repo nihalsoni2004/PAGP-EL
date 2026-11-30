@@ -1,0 +1,13 @@
+engine,N,threads,ranks,steps,theta,tile,seconds_median,seconds_min,seconds_max,gflops,interactions_per_sec,speedup_vs_E0,efficiency,git_commit,timestamp,comm_seconds,sched,chunk,ic,precision,energy_drift_pct,momentum_drift_pct,tag,force_rms_error_pct
+E0,13000,1,1,2,0.5,1024,1.319960,1.101107,1.451848,5.1214,2.560684e+08,,1.0000,42e4067,2026-11-29T16:20:29,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E1,13000,1,1,2,0.5,1024,1.138008,1.086646,1.402283,5.9402,2.970103e+08,,1.0000,42e4067,2026-11-29T16:20:41,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E2,13000,8,1,2,0.5,1024,0.285562,0.269132,0.322919,23.6727,1.183633e+09,,,42e4067,2026-11-29T16:20:44,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E3,13000,8,1,2,0.5,1024,0.284804,0.276269,0.310261,23.7357,1.186783e+09,,,42e4067,2026-11-29T16:20:47,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E4,13000,8,1,2,0.5,1024,0.309371,0.285758,0.323545,21.8508,1.092540e+09,,,42e4067,2026-11-29T16:20:49,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E5,13000,8,1,2,0.5,1024,0.075752,0.065026,0.080108,89.2382,4.461908e+09,,,42e4067,2026-11-29T16:20:50,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E6,13000,8,1,2,0.5,1024,0.064082,0.053312,0.066225,105.4906,5.274530e+09,,,42e4067,2026-11-29T16:20:51,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E7,13000,1,4,2,0.5,1024,0.040811,0.038613,0.041511,165.6414,8.282072e+09,,,42e4067,2026-11-29T16:20:52,0.001180,static,64,plummer,float,nan,nan,quick_ladder,nan
+E8,13000,1,4,2,0.5,1024,0.044172,0.038889,0.050338,153.0372,7.651859e+09,,,42e4067,2026-11-29T16:20:54,0.000275,static,64,plummer,float,nan,nan,quick_ladder,nan
+E9,13000,4,2,2,0.5,1024,0.097770,0.093277,0.103326,69.1422,3.457110e+09,,,42e4067,2026-11-29T16:20:55,0.000242,static,64,plummer,float,nan,nan,quick_ladder,nan
+E10,13000,1,1,2,0.5,1024,0.343612,0.304706,0.454522,1.6479,8.239290e+07,,1.0000,42e4067,2026-11-29T16:21:00,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan
+E11,13000,8,1,2,0.5,1024,0.102813,0.098334,0.200554,5.5073,2.753651e+08,,,42e4067,2026-11-29T16:21:02,0.000000,static,64,plummer,float,nan,nan,quick_ladder,nan

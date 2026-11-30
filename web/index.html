@@ -22,19 +22,18 @@
   <div class="group">
     <label>Right-panel engine</label>
     <select id="engine">
-      <option value="E5" selected>E5 omp_simd_avx2 (AVX2 + threads)</option>
-      <option value="E6">E6 omp_tiled (AVX2 + cache blocking)</option>
-      <option value="E4">E4 omp_simd_auto (compiler SIMD)</option>
-      <option value="E3">E3 omp_sched (OpenMP)</option>
-      <option value="E2">E2 omp_static (OpenMP)</option>
-      <option value="E1">E1 serial_opt (1 thread)</option>
+      <option value="E7">E7 mpi_allgather (MPI: separate processes)</option>
+      <option value="E8">E8 mpi_ring_overlap (MPI ring + overlap)</option>
+      <option value="E6" selected>E6 omp_tiled (OpenMP + AVX2 + cache tiling)</option>
+      <option value="E5">E5 omp_simd_avx2 (OpenMP + AVX2)</option>
+      <option value="E9">E9 hybrid_mpi_omp (MPI x OpenMP)</option>
       <option value="E11">E11 barnes_hut_omp (octree)</option>
-      <option value="E10">E10 barnes_hut_serial (octree)</option>
+      <option value="E2">E2 omp_static (OpenMP threads)</option>
     </select>
-    <div class="note">MPI engines E7-E9 need <code>mpirun</code>; they are measured with the benchmark scripts.</div>
+    <div class="note">The 7 fastest engines in our benchmark, best first. E7-E9 start MPI processes with <code>mpirun</code> (needs OpenMPI).</div>
   </div>
   <div class="group">
-    <label>Threads: <b id="thLabel">8</b></label>
+    <label>Threads / processes: <b id="thLabel">8</b></label>
     <input type="range" id="thSlider" min="1" max="16" value="8">
     <label>Theta (Barnes-Hut): <b id="thetaLabel">0.50</b></label>
     <input type="range" id="thetaSlider" min="20" max="120" value="50">

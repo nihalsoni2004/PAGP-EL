@@ -8,7 +8,7 @@ const HW = Math.max(1, navigator.hardwareConcurrency || 8);
 // ------------------------------------------------------------------ state
 const state = { ic: "plummer", paused: false, yaw: 0.6, pitch: 0.35, dist: 4.5, trails: false, tree: false, speedColor: true };
 const panels = [0, 1].map((i) => ({ i, canvas: $("c" + i), gl: null, n: 0, buf: null, boxBuf: null, boxCount: 0, dirty: false,
-  stats: null, frames: 0, fps: 0, lastFpsT: performance.now(), hist: [], lastHist: 0, speedMax: 1, hasData: false }));
+  stats: null, frames: 0, fps: 0, lastFpsT: performance.now(), hist: [], lastHist: 0, speedMax: 1, hasData: false, energyExact: true }));
 let ws = null, raceBars = [];
 const DIST_FOR_IC = { plummer: 4.5, disk: 4.5, collision: 9, uniform: 4.5 };
 
@@ -130,6 +130,7 @@ function onBinary(buf) {
 function onText(m) {
   if (m.type === "info") $("status").textContent = m.msg;
   else if (m.type === "error") { $("status").textContent = "ERROR: " + m.msg; $("status").style.color = "#ff5d6c"; }
+  else if (m.type === "energy") panels[m.panel].energyExact = m.exact;
   else if (m.type === "race") { raceBars.push(m); drawRace(); $("status").textContent = "race: " + m.threads + " thread(s) done"; }
   else if (m.type === "race_done") { $("status").textContent = "race finished - click Reset to resume the simulation"; }
 }
@@ -167,11 +168,11 @@ $("trails").onchange = (e) => { state.trails = e.target.checked; panels.forEach(
 $("tree").onchange = (e) => { state.tree = e.target.checked; send("tree " + (state.tree ? 1 : 0)); };
 $("speedColor").onchange = (e) => { state.speedColor = e.target.checked; };
 $("race").onclick = () => {
-  const c = cfg(), n = Math.min(c.n, 30000), ts = [1, 2, 4, 8, 16].filter((t) => t <= Math.max(1, HW));
+  const c = cfg(), mpi = ["E7", "E8", "E9"].includes(c.engine), eng = mpi ? "E5" : c.engine, n = Math.min(c.n, 30000), ts = [1, 2, 4, 8, 16].filter((t) => t <= Math.max(1, HW));
   raceBars = []; $("racePanel").hidden = false; drawRace();
   panels.forEach((P) => { P.n = 0; P.hasData = false; });
-  $("status").textContent = `scaling race: engine ${c.engine}, N=${n}, threads ${ts.join(", ")} ...`;
-  send(`race engine=${c.engine} n=${n} threads=${ts.join(",")}`);
+  $("status").textContent = `scaling race: engine ${eng}${mpi ? " (OpenMP engine used because the selection is an MPI engine)" : ""}, N=${n}, threads ${ts.join(", ")} ...`;
+  send(`race engine=${eng} n=${n} threads=${ts.join(",")}`);
 };
 
 // orbit + zoom (shared by both panels)
@@ -203,7 +204,7 @@ function updateOverlay() {
 }
 function drawGraph(P) {
   const g = $("g" + P.i).getContext("2d"), W = 260, H = 70; g.clearRect(0, 0, W, H);
-  g.fillStyle = "#8b96c4"; g.font = "10px sans-serif"; g.fillText("energy drift %", 4, 11);
+  g.fillStyle = "#8b96c4"; g.font = "10px sans-serif"; g.fillText(P.energyExact ? "energy drift % (exact)" : "energy drift % (rough estimate)", 4, 11);
   const h = P.hist; if (h.length < 2) return;
   const m = Math.max(1e-4, ...h.map(Math.abs)); g.strokeStyle = "#3ddc97"; g.beginPath();
   h.forEach((v, k) => { const x = 4 + (W - 8) * k / (h.length - 1), y = H / 2 - (v / m) * (H / 2 - 14); k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();

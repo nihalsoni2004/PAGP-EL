@@ -170,6 +170,27 @@ def exp_ladder(ctx):
         run(ctx, csvn, "E11", n, 2, T, extra=["--theta", 0.5])
 
 
+def exp_quickladder(ctx):
+    """About 2 minutes: all 12 engines at the demo's problem size (N=13000, 8 threads). Prints a table to paste into the slides."""
+    path = os.path.join(ctx.out, "quick_ladder.csv")
+    if os.path.exists(path):
+        os.remove(path)
+    n, st, T = ctx.n(13000), 2, min(8, ctx.maxthreads)
+    plan = [("E0", 1, 1), ("E1", 1, 1), ("E2", T, 1), ("E3", T, 1), ("E4", T, 1), ("E5", T, 1), ("E6", T, 1),
+            ("E7", 1, 4), ("E8", 1, 4), ("E9", max(1, T // 2), 2), ("E10", 1, 1), ("E11", T, 1)]
+    for e, t, r in plan:
+        if r > 1 and not shutil.which("mpirun"):
+            print("  skipping", e, "(mpirun not found)")
+            continue
+        run(ctx, "quick_ladder.csv", e, n, st, t, ranks=r, extra=["--theta", 0.5], tag="quick_ladder")
+    rows = list(csv.DictReader(open(path)))
+    base = next((float(x["seconds_median"]) / int(x["steps"]) for x in rows if x["engine"] == "E0"), None)
+    print("\nQUICK LADDER  N=%d  (copy this table)\n%-5s %-14s %10s %10s %14s" % (n, "id", "threads x ranks", "ms/step", "GFLOP/s", "speedup vs E0"))
+    for x in rows:
+        per = float(x["seconds_median"]) / int(x["steps"])
+        print("%-5s %-14s %10.2f %10.2f %13.1fx" % (x["engine"], "%sx%s" % (x["threads"], x["ranks"]), per * 1000, float(x["gflops"]), base / per if base else float("nan")))
+
+
 def exp_strong(ctx):
     for eng, n, st in [("E2", ctx.n(8000), 2), ("E5", ctx.n(20000), 3), ("E11", ctx.n(100000), 2)]:
         for t in ctx.threads([1, 2, 4, 6, 8, 12, 16]):
