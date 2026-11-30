@@ -1,6 +1,6 @@
 # NBodyForge: parallel N-body gravity on a hybrid-core laptop
 
-A softened-gravity N-body simulator with **12 command-line engines (E0–E11)** (naive serial → SoA → OpenMP → AVX2 SIMD →
+A softened-gravity N-body simulator with 12 command-line engines (E0–E11): naive serial → SoA → OpenMP → AVX2 SIMD →
 cache tiling → MPI / hybrid → Barnes-Hut octree), a complete validation suite, a measurement pipeline that turns real runs
 into CSV → figures → report, a live WebGL demo (baseline vs your engine, side by side) and a video renderer.
 
